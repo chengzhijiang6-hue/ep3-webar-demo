@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>EP3 WebAR Demo — 识别物体并锁定展示视频</title>
+  <script src="./libs/aframe.min.js"></script>
+  <script src="./libs/mindar-image-aframe.prod.js"></script>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: sans-serif; }
+    #status {
+      position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.65); color: #fff; padding: 6px 14px;
+      border-radius: 16px; font-size: 13px; z-index: 10; pointer-events: none;
+      white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #hint {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.55); color: #ffd166; padding: 6px 14px;
+      border-radius: 16px; font-size: 12px; z-index: 10; pointer-events: none;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <!-- 状态提示（可替换为图片检测状态） -->
+  <div id="status">正在启动相机…</div>
+  <div id="hint">请将 marker 图案（15cm 宽）置于镜头前</div>
+
+  <!--
+    EP3 WebAR Demo：MindAR 图像追踪
+    - 识别 marker（marker.png 编译出的 targets.mind）
+    - 锁定 6DOF 位姿
+    - 在 marker 上方展示视频画面（a-plane + video 纹理）
+    注意：首次访问会请求相机权限，请允许。
+  -->
+  <a-scene
+    mindar-image="imageTargetSrc: ./targets.mind; maxTrack: 1;"
+    color-space="sRGB"
+    renderer="colorManagement: true, physicallyCorrectLights"
+    vr-mode-ui="enabled: false"
+    device-height-aware="auto">
+    <a-assets>
+      <video id="demo-video" src="./video.mp4" autoplay loop muted playsinline></video>
+    </a-assets>
+
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <!-- 目标 0：marker.png -->
+    <a-entity mindar-image-target="targetIndex: 0">
+      <!-- 画面浮在 marker 上方 0.12m、向前 0.05m，16:9，面向用户 -->
+      <a-plane
+        src="#demo-video"
+        position="0 0.12 0.05"
+        rotation="-90 0 0"
+        width="0.4"
+        height="0.225">
+      </a-plane>
+      <!-- marker 边框指示 -->
+      <a-plane
+        color="#00e676"
+        opacity="0.35"
+        position="0 0 0.001"
+        rotation="-90 0 0"
+        width="0.15"
+        height="0.15">
+      </a-plane>
+    </a-entity>
+  </a-scene>
+
+  <script>
+    // 简易状态显示：监听 MindAR 事件
+    const statusEl = document.getElementById('status');
+    const scene = document.querySelector('a-scene');
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    // 相机启动
+    scene.addEventListener('camera-ready', () => {
+      setStatus('相机已就绪，请对准 marker');
+    });
+
+    // 追踪到目标
+    const targets = document.querySelectorAll('mindar-image-target');
+    targets.forEach((t, i) => {
+      t.addEventListener('targetFound', () => {
+        setStatus('✅ 已识别并锁定 marker，正在播放视频');
+        const video = document.getElementById('demo-video');
+        if (video && video.paused) video.play().catch(() => {});
+      });
+      t.addEventListener('targetLost', () => {
+        setStatus('⚠️ 丢失 marker，请重新对准');
+      });
+    });
+
+    // 兜底：3 秒后仍未就绪则提示
+    setTimeout(() => {
+      if (statusEl.textContent === '正在启动相机…') {
+        setStatus('相机启动缓慢：请确认已允许相机权限，且使用 HTTPS');
+      }
+    }, 3000);
+  </script>
+</body>
+</html>
